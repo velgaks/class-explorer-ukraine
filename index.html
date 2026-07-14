@@ -83,16 +83,16 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>Соціальні класи України: інтерактивний розвідник</h1>
+    <h1>Соціальні класи України</h1>
     <div class="sub" id="subtitle"></div>
   </header>
 
   <div class="kpis" id="kpis"></div>
 
   <div class="panel">
-    <h2>Класи × обрана ознака</h2>
+    <h2>Класи у розрізі показників</h2>
     <div class="controls">
-      <div class="ctl"><label for="varSel">Ознака</label><select id="varSel"></select></div>
+      <div class="ctl"><label for="varSel">Показник</label><select id="varSel"></select></div>
       <div class="ctl"><label>Схема класів</label>
         <span class="seg" id="schemeSeg">
           <button data-v="5">EGP-5</button><button data-v="7">EGP-7</button>
@@ -100,7 +100,7 @@
       <div class="ctl"><label>Напрям</label>
         <span class="seg" id="dirSeg">
           <button data-v="within">Що всередині класів</button>
-          <button data-v="comp">Класовий склад груп</button>
+          <button data-v="comp">З кого складаються групи</button>
         </span></div>
       <div class="ctl"><label>Без відповіді</label>
         <span class="seg" id="naSeg">
@@ -111,19 +111,20 @@
     <div class="chart" id="explorer"></div>
     <div class="legend" id="legend"></div>
     <div class="note" id="varnote"></div>
-    <details id="tblWrap"><summary>Таблиця (зважені %, незважені n)</summary><div id="tbl"></div></details>
+    <details id="tblWrap"><summary>Показати таблицю (зважені відсотки, кількість опитаних n)</summary><div id="tbl"></div></details>
   </div>
 
   <div class="panel">
-    <h2>Україна проти Європи (EGP-5, 2023/24)</h2>
+    <h2>Україна на тлі Європи (EGP-5, 2023/24)</h2>
     <div class="controls">
       <div class="ctl"><label for="cSel">Країна для порівняння</label><select id="cSel"></select></div>
       <div class="ctl" id="dReadout" style="font-size:13.5px;color:var(--ink2)"></div>
     </div>
     <div class="chart" id="europe"></div>
     <div class="legend" id="euLegend"></div>
-    <div class="note">Індекс несхожості Дункана: частка класифікованого населення, яка мала б змінити клас,
-      щоб структури збіглися. Риски — медіана 29 країн ESS.</div>
+    <div class="note">Індекс Дункана (D) показує, яка частка людей мала б змінити клас, щоб структури
+      двох країн збіглися: 0 — структури однакові, 1 — цілком різні. Риски на стовпчиках — медіана
+      29 країн ESS.</div>
   </div>
 
   <footer id="footer"></footer>
@@ -209,7 +210,7 @@ function stackedBars(el, rows, segNames, colors, opts) {
   rows.forEach((r, ri) => {
     const y = top + ri * (barH + gap);
     s += `<text class="rowlab" x="${labW-10}" y="${y+barH/2-2}" text-anchor="end">${r.label}</text>`;
-    s += `<text class="rowsub" x="${labW-10}" y="${y+barH/2+12}" text-anchor="end">n=${r.n}${r.suppressed ? " · мало спостережень" : ""}</text>`;
+    s += `<text class="rowsub" x="${labW-10}" y="${y+barH/2+12}" text-anchor="end">n=${r.n}${r.suppressed ? " · замало спостережень" : ""}</text>`;
     let x = labW;
     r.segs.forEach((sg, si) => {
       const wpx = Math.max(0, sg.pct / 100 * plotW - 2);
@@ -350,12 +351,12 @@ function renderExplorer() {
     }
   }
   const denNote = (v.type === "num")
-    ? "Середні за валідними значеннями."
+    ? "Середні значення серед тих, хто відповів на запитання."
     : (state.na === "show"
-       ? "Відсотки від усіх у класі; пропущені відповіді показано як категорію «Без відповіді»."
-       : "Відсотки від валідних відповідей (пропущені не враховано).");
+       ? "Відсотки від усіх людей у класі; ті, хто не відповів, показані сірим як «Без відповіді»."
+       : "Відсотки серед тих, хто відповів на запитання.");
   noteEl.textContent = (v.note ? v.note + ". " : "") + denNote +
-    " Класифіковані респонденти (поточна або остання робота); зважено pspwght.";
+    " Клас визначено за поточною або останньою роботою; дані зважено.";
 }
 
 /* ---- KPI tiles ---- */
@@ -366,11 +367,11 @@ function renderKPIs() {
   const eu = D.europe.countries.filter(c => c.cntry !== "UA");
   const closest = eu.reduce((a,b) => a.D_egp7 < b.D_egp7 ? a : b);
   const tiles = [
-    {v: D.meta.n_classified.toLocaleString("uk-UA"), l: "класифікованих респондентів (із " + D.meta.n.toLocaleString("uk-UA") + ")"},
-    {v: fmt1(pct(0)) + "%", l: "сервісний клас (I+II)", chip: SLOTS[0]},
-    {v: fmt1(pct(3) + pct(4)) + "%", l: "фізична праця (V+VI та VII)", chip: SLOTS[4]},
+    {v: D.meta.n_classified.toLocaleString("uk-UA"), l: "людей із визначеним класом (з " + D.meta.n.toLocaleString("uk-UA") + " опитаних)"},
+    {v: fmt1(pct(0)) + "%", l: "службовий клас (I+II)", chip: SLOTS[0]},
+    {v: fmt1(pct(3) + pct(4)) + "%", l: "робітничі класи (V+VI і VII)", chip: SLOTS[4]},
     {v: fmt1(pct(2)) + "%", l: "дрібна буржуазія (IV)", chip: SLOTS[2]},
-    {v: closest.name, l: "найближча структура (D = " + closest.D_egp7.toLocaleString("uk-UA") + ")"}
+    {v: closest.name, l: "найподібніша класова структура (D = " + closest.D_egp7.toLocaleString("uk-UA") + ")"}
   ];
   document.getElementById("kpis").innerHTML = tiles.map(t =>
     `<div class="tile"><div class="v">${t.chip ? `<span class="chip" style="background:${t.chip}"></span>` : ""}${t.v}</div><div class="l">${t.l}</div></div>`).join("");
@@ -412,7 +413,7 @@ function renderEurope() {
     rc.addEventListener("mouseleave", hideTip);
   });
   document.getElementById("dReadout").innerHTML =
-    `Несхожість з Україною: <b>D = ${other.D_egp5.toLocaleString("uk-UA")}</b> (EGP-5) · n(${other.name}) = ${other.n.toLocaleString("uk-UA")}`;
+    `Відмінність від України: <b>D = ${other.D_egp5.toLocaleString("uk-UA")}</b> (EGP-5) · опитаних у країні: ${other.n.toLocaleString("uk-UA")}`;
   document.getElementById("euLegend").innerHTML =
     `<span><span class="chip" style="background:var(--accent-ua)"></span>Україна</span>` +
     `<span><span class="chip" style="background:var(--accent-cmp)"></span>${other.name}</span>` +
@@ -422,8 +423,10 @@ function renderEurope() {
 /* ---- init ---- */
 (function init() {
   document.getElementById("subtitle").textContent =
-    `ESS Раунд 11, Україна (${D.meta.fieldwork}). Кожен графік рахується у вашому браузері з ` +
-    `мікроданих (${D.meta.n.toLocaleString("uk-UA")} респондентів). Оновлено ${D.meta.built}.`;
+    `Класова структура України за Європейським соціальним дослідженням, хвиля 11 ` +
+    `(${D.meta.fieldwork}). Оберіть показник і подивіться, як він розподілений між класами. ` +
+    `Усі графіки будуються у вашому браузері з відповідей ${D.meta.n.toLocaleString("uk-UA")} людей. ` +
+    `Оновлено ${D.meta.built}.`;
   // variable picker (grouped)
   const sel = document.getElementById("varSel");
   const groups = [...new Set(VARS.map(v => v.group))];
@@ -457,9 +460,11 @@ function renderEurope() {
   // footer
   document.getElementById("footer").innerHTML =
     D.meta.notes.map(n => "· " + n).join("<br>") +
-    `<br>Джерело: ${D.meta.source}<br>` +
-    `Прототип; аналіз: KSE Sociological Center. Дані оброблено конвеєром ` +
-    `<i>papers/ess/social-classes-ukraine</i> (крок 17).`;
+    `<br>Джерело даних: ${D.meta.source}<br>` +
+    `Аналіз: Соціологічний центр KSE. ` +
+    `<a href="https://github.com/velgaks/class-explorer-ukraine">Код застосунку</a> · ` +
+    `<a href="https://github.com/KSE-Sociological-Center/Publications">код обробки даних</a>. ` +
+    `Це дослідницький прототип: зауваження і питання лишайте в Issues.`;
   pushState(); renderKPIs(); renderExplorer(); renderEurope();
 })();
 </script>
