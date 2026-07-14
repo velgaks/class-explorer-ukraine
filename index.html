@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Соціальні класи України — ESS 2024</title>
+<script src="data.js"></script>
+<style>
+  :root {
+    --surface: #fcfcfb; --page: #f9f9f7;
+    --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
+    --accent-ua: #e34948; --accent-cmp: #2a78d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #1a1a19; --page: #0d0d0d;
+      --ink: #ffffff; --ink2: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+      --accent-ua: #e66767; --accent-cmp: #3987e5;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--page); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  header h1 { font-size: 26px; letter-spacing: -0.01em; }
+  header .sub { color: var(--ink2); margin-top: 6px; max-width: 72ch; }
+  .panel { background: var(--surface); border: 1px solid var(--ring);
+           border-radius: 10px; padding: 18px 20px; margin-top: 22px; }
+  .panel h2 { font-size: 18px; margin-bottom: 4px; }
+  .panel .note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+  /* KPI tiles */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+          gap: 12px; margin-top: 20px; }
+  .tile { background: var(--surface); border: 1px solid var(--ring);
+          border-radius: 10px; padding: 12px 14px; }
+  .tile .v { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .tile .l { color: var(--ink2); font-size: 12.5px; margin-top: 2px; line-height: 1.3; }
+  .tile .chip { display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+                margin-right: 6px; vertical-align: baseline; }
+  /* Controls */
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin: 10px 0 6px; }
+  .ctl label { display: block; font-size: 12px; color: var(--ink2); margin-bottom: 4px; }
+  select { font: inherit; color: var(--ink); background: var(--surface);
+           border: 1px solid var(--axis); border-radius: 8px; padding: 7px 10px; min-width: 260px; }
+  .seg { display: inline-flex; border: 1px solid var(--axis); border-radius: 8px; overflow: hidden; }
+  .seg button { font: inherit; font-size: 13.5px; padding: 7px 12px; border: 0;
+                background: transparent; color: var(--ink2); cursor: pointer; }
+  .seg button.on { background: var(--ink); color: var(--surface); }
+  .seg button:not(.on):hover { background: var(--grid); }
+  /* Chart */
+  .chart { margin-top: 10px; }
+  .rowlab { font-size: 13px; fill: var(--ink); }
+  .rowsub { font-size: 11px; fill: var(--muted); }
+  .seglab { font-size: 11.5px; font-weight: 600; }
+  .vallab { font-size: 12.5px; fill: var(--ink); font-weight: 600; }
+  .axis-line { stroke: var(--axis); stroke-width: 1; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px;
+            font-size: 12.5px; color: var(--ink2); }
+  .legend .chip { display: inline-block; width: 11px; height: 11px; border-radius: 3px;
+                  margin-right: 6px; vertical-align: -1px; }
+  /* Tooltip */
+  #tip { position: fixed; pointer-events: none; z-index: 10; display: none;
+         background: var(--surface); color: var(--ink); border: 1px solid var(--ring);
+         border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+         box-shadow: 0 4px 14px rgba(0,0,0,0.18); max-width: 280px; }
+  #tip .t1 { font-weight: 700; } #tip .t2 { color: var(--ink2); }
+  /* Table view */
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--ink2); font-size: 13px; }
+  table { border-collapse: collapse; margin-top: 8px; font-size: 12.5px; width: 100%; }
+  th, td { border-bottom: 1px solid var(--grid); padding: 4px 8px; text-align: right;
+           font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--ink2); font-weight: 600; }
+  footer { color: var(--muted); font-size: 12.5px; margin-top: 26px; line-height: 1.5; }
+  footer a { color: inherit; }
+  .suppressed { opacity: 0.45; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Соціальні класи України: інтерактивний розвідник</h1>
+    <div class="sub" id="subtitle"></div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="panel">
+    <h2>Класи × обрана ознака</h2>
+    <div class="controls">
+      <div class="ctl"><label for="varSel">Ознака</label><select id="varSel"></select></div>
+      <div class="ctl"><label>Схема класів</label>
+        <span class="seg" id="schemeSeg">
+          <button data-v="5">EGP-5</button><button data-v="7">EGP-7</button>
+        </span></div>
+      <div class="ctl"><label>Напрям</label>
+        <span class="seg" id="dirSeg">
+          <button data-v="within">Що всередині класів</button>
+          <button data-v="comp">Класовий склад груп</button>
+        </span></div>
+      <div class="ctl"><label>Без відповіді</label>
+        <span class="seg" id="naSeg">
+          <button data-v="hide">не враховувати</button>
+          <button data-v="show">як категорія</button>
+        </span></div>
+    </div>
+    <div class="chart" id="explorer"></div>
+    <div class="legend" id="legend"></div>
+    <div class="note" id="varnote"></div>
+    <details id="tblWrap"><summary>Таблиця (зважені %, незважені n)</summary><div id="tbl"></div></details>
+  </div>
+
+  <div class="panel">
+    <h2>Україна проти Європи (EGP-5, 2023/24)</h2>
+    <div class="controls">
+      <div class="ctl"><label for="cSel">Країна для порівняння</label><select id="cSel"></select></div>
+      <div class="ctl" id="dReadout" style="font-size:13.5px;color:var(--ink2)"></div>
+    </div>
+    <div class="chart" id="europe"></div>
+    <div class="legend" id="euLegend"></div>
+    <div class="note">Індекс несхожості Дункана: частка класифікованого населення, яка мала б змінити клас,
+      щоб структури збіглися. Риски — медіана 29 країн ESS.</div>
+  </div>
+
+  <footer id="footer"></footer>
+</div>
+<div id="tip"></div>
+
+<script>
+"use strict";
+window.addEventListener("error", e => { document.title = "ERR: " + e.message; });
+const D = window.DASH, R = D.records, N = D.meta.n;
+const CLS = D.schema.classes, VARS = D.schema.vars;
+const VMAP = Object.fromEntries(VARS.map(v => [v.key, v]));
+
+/* ---- palette (validated categorical slots; ordinal = blue ramp) ---- */
+const DARKMODE = matchMedia("(prefers-color-scheme: dark)").matches;
+const SLOTS = DARKMODE
+  ? ["#3987e5","#199e70","#c98500","#008300","#9085e9","#e66767","#d55181","#d95926"]
+  : ["#2a78d6","#1baf7a","#eda100","#008300","#4a3aa7","#e34948","#e87ba4","#eb6834"];
+const RAMP = DARKMODE
+  ? ["#9ec5f4","#6da7ec","#3987e5","#256abf","#1c5cab"]
+  : ["#86b6ef","#5598e7","#2a78d6","#1c5cab","#104281"];
+const GREY = "#898781";
+const rampFor = k => { // k ordered categories out of the 5-step ramp
+  const pick = {1:[2],2:[1,3],3:[0,2,4],4:[0,1,3,4],5:[0,1,2,3,4]}[Math.min(k,5)];
+  return pick.map(i => RAMP[i]);
+};
+const catColors = v => {
+  if (v.ordered) return rampFor(v.cats.length);
+  return v.cats.map((_, i) => SLOTS[i % SLOTS.length]);
+};
+const clsColors = k => SLOTS.slice(0, k);
+const labelInk = hex => { // white on dark fills, ink on light fills
+  const c = hex.replace("#",""), r = parseInt(c.slice(0,2),16),
+        g = parseInt(c.slice(2,4),16), b = parseInt(c.slice(4,6),16);
+  return (0.2126*r + 0.7152*g + 0.0722*b) < 150 ? "#ffffff" : "#0b0b0b";
+};
+
+/* ---- weighted computation over columnar records ---- */
+function cross(varKey, clsKey, includeNA) {
+  // includeNA: item nonresponse becomes an extra final category instead of
+  // being dropped, i.e. denominators switch from valid answers to whole class.
+  const v = R[varKey], c = R[clsKey], w = R.w;
+  const nv = VMAP[varKey].cats.length + (includeNA ? 1 : 0),
+        nc = CLS[clsKey].cats.length;
+  const W = Array.from({length: nc}, () => new Array(nv).fill(0));
+  const C = Array.from({length: nc}, () => new Array(nv).fill(0));
+  for (let i = 0; i < N; i++) {
+    if (c[i] == null) continue;
+    let j = v[i];
+    if (j == null) { if (!includeNA) continue; j = nv; }
+    W[c[i]-1][j-1] += w[i]; C[c[i]-1][j-1] += 1;
+  }
+  return {W, C};
+}
+function wmeanByClass(varKey, clsKey) {
+  const v = R[varKey], c = R[clsKey], w = R.w;
+  const nc = CLS[clsKey].cats.length;
+  const sw = new Array(nc).fill(0), sx = new Array(nc).fill(0), n = new Array(nc).fill(0);
+  for (let i = 0; i < N; i++) {
+    if (c[i] == null || v[i] == null) continue;
+    sw[c[i]-1] += w[i]; sx[c[i]-1] += w[i]*v[i]; n[c[i]-1] += 1;
+  }
+  return CLS[clsKey].cats.map((_, k) => ({mean: sw[k] ? sx[k]/sw[k] : null, n: n[k]}));
+}
+const fmt1 = x => (Math.round(x*10)/10).toLocaleString("uk-UA", {minimumFractionDigits:1, maximumFractionDigits:1});
+
+/* ---- generic stacked-bar renderer ---- */
+const tip = document.getElementById("tip");
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const x = Math.min(ev.clientX + 14, innerWidth - 300), y = Math.min(ev.clientY + 14, innerHeight - 80);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+
+function stackedBars(el, rows, segNames, colors, opts) {
+  // rows: [{label, sub, segs:[{pct, n}], n, suppressed}]
+  const width = Math.min(el.clientWidth || 1040, 1040), labW = opts.labW || 250;
+  const barH = 30, gap = 14, top = 6;
+  const H = top + rows.length * (barH + gap);
+  const plotW = width - labW - 60;
+  let s = `<svg viewBox="0 0 ${width} ${H}" width="100%" role="img">`;
+  rows.forEach((r, ri) => {
+    const y = top + ri * (barH + gap);
+    s += `<text class="rowlab" x="${labW-10}" y="${y+barH/2-2}" text-anchor="end">${r.label}</text>`;
+    s += `<text class="rowsub" x="${labW-10}" y="${y+barH/2+12}" text-anchor="end">n=${r.n}${r.suppressed ? " · мало спостережень" : ""}</text>`;
+    let x = labW;
+    r.segs.forEach((sg, si) => {
+      const wpx = Math.max(0, sg.pct / 100 * plotW - 2);
+      if (wpx <= 0) return;
+      const col = colors[si];
+      s += `<rect x="${x}" y="${y}" width="${wpx}" height="${barH}" rx="3" fill="${col}"
+              class="${r.suppressed ? "suppressed" : ""}"
+              data-tip="&lt;div class='t1'&gt;${r.label}&lt;/div&gt;${segNames[si]}: &lt;b&gt;${fmt1(sg.pct)}%&lt;/b&gt; &lt;span class='t2'&gt;(n=${sg.n})&lt;/span&gt;"></rect>`;
+      if (sg.pct >= 7 && !r.suppressed)
+        s += `<text class="seglab" x="${x + wpx/2}" y="${y + barH/2 + 4}" text-anchor="middle"
+               fill="${labelInk(col)}">${Math.round(sg.pct)}%</text>`;
+      x += wpx + 2;
+    });
+  });
+  s += `</svg>`;
+  el.innerHTML = s;
+  el.querySelectorAll("rect[data-tip]").forEach(rc => {
+    rc.addEventListener("mousemove", ev => showTip(ev, rc.dataset.tip
+      .replaceAll("&lt;","<").replaceAll("&gt;",">")));
+    rc.addEventListener("mouseleave", hideTip);
+  });
+}
+
+function dotMeans(el, rows, unit, color) {
+  // rows: [{label, mean, n}]
+  const width = Math.min(el.clientWidth || 1040, 1040), labW = 250;
+  const barH = 26, gap = 16, top = 24;
+  const H = top + rows.length * (barH + gap);
+  const plotW = width - labW - 90;
+  const vals = rows.map(r => r.mean).filter(x => x != null);
+  const max = Math.max(...vals) * 1.12, min = 0;
+  const X = v => labW + (v - min) / (max - min) * plotW;
+  let s = `<svg viewBox="0 0 ${width} ${H}" width="100%" role="img">`;
+  [0, 0.25, 0.5, 0.75, 1].forEach(t => {
+    const v = min + t * (max - min);
+    s += `<line class="gridline" x1="${X(v)}" y1="${top-8}" x2="${X(v)}" y2="${H-6}"/>
+          <text class="rowsub" x="${X(v)}" y="${top-12}" text-anchor="middle">${fmt1(v)}</text>`;
+  });
+  rows.forEach((r, ri) => {
+    const y = top + ri * (barH + gap) + barH/2;
+    s += `<text class="rowlab" x="${labW-10}" y="${y+4}" text-anchor="end">${r.label}</text>`;
+    if (r.mean == null) return;
+    s += `<line x1="${labW}" y1="${y}" x2="${X(r.mean)}" y2="${y}" stroke="${color}" stroke-width="2" opacity="0.5"/>
+          <circle cx="${X(r.mean)}" cy="${y}" r="6" fill="${color}"
+            data-tip="&lt;div class='t1'&gt;${r.label}&lt;/div&gt;&lt;b&gt;${fmt1(r.mean)}&lt;/b&gt; ${unit} &lt;span class='t2'&gt;(n=${r.n})&lt;/span&gt;"></circle>
+          <text class="vallab" x="${X(r.mean)+12}" y="${y+4}">${fmt1(r.mean)}</text>`;
+  });
+  s += `</svg>`;
+  el.innerHTML = s;
+  el.querySelectorAll("circle[data-tip]").forEach(rc => {
+    rc.addEventListener("mousemove", ev => showTip(ev, rc.dataset.tip
+      .replaceAll("&lt;","<").replaceAll("&gt;",">")));
+    rc.addEventListener("mouseleave", hideTip);
+  });
+}
+
+/* ---- state ---- */
+const params = new URLSearchParams(location.search);
+let state = {
+  v: VMAP[params.get("v")] ? params.get("v") : "incf",
+  scheme: params.get("scheme") === "7" ? "7" : "5",
+  dir: params.get("dir") === "comp" ? "comp" : "within",
+  na: params.get("na") === "show" ? "show" : "hide"
+};
+function pushState() {
+  const q = new URLSearchParams({v: state.v, scheme: state.scheme,
+                                 dir: state.dir, na: state.na});
+  history.replaceState(null, "", "?" + q.toString());
+}
+
+/* ---- explorer render ---- */
+function legendHTML(names, colors) {
+  return names.map((nm, i) =>
+    `<span><span class="chip" style="background:${colors[i]}"></span>${nm}</span>`).join("");
+}
+function tableHTML(rowNames, colNames, W, C) {
+  let h = "<table><tr><th></th>" + colNames.map(c => `<th>${c}</th>`).join("") + "<th>n</th></tr>";
+  rowNames.forEach((rn, i) => {
+    const tw = W[i].reduce((a,b)=>a+b,0), tn = C[i].reduce((a,b)=>a+b,0);
+    h += `<tr><td>${rn}</td>` + W[i].map(x =>
+      `<td>${tw ? fmt1(100*x/tw) : "–"}</td>`).join("") + `<td>${tn}</td></tr>`;
+  });
+  return h + "</table>";
+}
+function renderExplorer() {
+  const v = VMAP[state.v], clsKey = "cl" + state.scheme, cls = CLS[clsKey];
+  const el = document.getElementById("explorer");
+  const leg = document.getElementById("legend");
+  const noteEl = document.getElementById("varnote");
+  const dirSeg = document.getElementById("dirSeg");
+  dirSeg.querySelectorAll("button").forEach(b => {
+    b.classList.toggle("on", b.dataset.v === state.dir);
+    b.disabled = (v.type === "num" && b.dataset.v === "comp");
+  });
+  document.getElementById("naSeg").querySelectorAll("button").forEach(b => {
+    b.classList.toggle("on", b.dataset.v === state.na);
+    b.disabled = (v.type === "num");
+  });
+  document.getElementById("schemeSeg").querySelectorAll("button")
+    .forEach(b => b.classList.toggle("on", b.dataset.v === state.scheme));
+
+  if (v.type === "num") {
+    const rows = wmeanByClass(v.key, clsKey).map((m, k) =>
+      ({label: cls.cats[k], mean: m.mean, n: m.n}));
+    dotMeans(el, rows, v.unit || "", SLOTS[0]);
+    leg.innerHTML = "";
+    document.getElementById("tbl").innerHTML =
+      "<table><tr><th>Клас</th><th>Середнє</th><th>n</th></tr>" +
+      rows.map(r => `<tr><td>${r.label}</td><td>${r.mean==null?"–":fmt1(r.mean)}</td><td>${r.n}</td></tr>`).join("") +
+      "</table>";
+  } else {
+    const showNA = state.na === "show";
+    const catsX  = showNA ? [...v.cats, "Без відповіді"] : v.cats;
+    const {W, C} = cross(v.key, clsKey, showNA);
+    if (state.dir === "within") {
+      const colors = showNA ? [...catColors(v), GREY] : catColors(v);
+      const rows = cls.cats.map((cn, k) => {
+        const tw = W[k].reduce((a,b)=>a+b,0), tn = C[k].reduce((a,b)=>a+b,0);
+        return {label: cn, n: tn, suppressed: tn < 10,
+                segs: catsX.map((_, j) => ({pct: tw ? 100*W[k][j]/tw : 0, n: C[k][j]}))};
+      });
+      stackedBars(el, rows, catsX, colors, {});
+      leg.innerHTML = legendHTML(catsX, colors);
+      document.getElementById("tbl").innerHTML = tableHTML(cls.cats, catsX, W, C);
+    } else {
+      const colors = clsColors(cls.cats.length);
+      // transpose: bars = var categories, segments = classes
+      const Wt = catsX.map((_, j) => cls.cats.map((_, k) => W[k][j]));
+      const Ct = catsX.map((_, j) => cls.cats.map((_, k) => C[k][j]));
+      const rows = catsX.map((vn, j) => {
+        const tw = Wt[j].reduce((a,b)=>a+b,0), tn = Ct[j].reduce((a,b)=>a+b,0);
+        return {label: vn, n: tn, suppressed: tn < 10,
+                segs: cls.cats.map((_, k) => ({pct: tw ? 100*Wt[j][k]/tw : 0, n: Ct[j][k]}))};
+      });
+      stackedBars(el, rows, cls.cats, colors, {});
+      leg.innerHTML = legendHTML(cls.cats, colors);
+      document.getElementById("tbl").innerHTML = tableHTML(catsX, cls.cats, Wt, Ct);
+    }
+  }
+  const denNote = (v.type === "num")
+    ? "Середні за валідними значеннями."
+    : (state.na === "show"
+       ? "Відсотки від усіх у класі; пропущені відповіді показано як категорію «Без відповіді»."
+       : "Відсотки від валідних відповідей (пропущені не враховано).");
+  noteEl.textContent = (v.note ? v.note + ". " : "") + denNote +
+    " Класифіковані респонденти (поточна або остання робота); зважено pspwght.";
+}
+
+/* ---- KPI tiles ---- */
+function renderKPIs() {
+  const {W} = cross("sex", "cl5"); // any cross gives class weights via row sums
+  const cw = W.map(r => r.reduce((a,b)=>a+b,0)), tot = cw.reduce((a,b)=>a+b,0);
+  const pct = k => 100 * cw[k] / tot;
+  const eu = D.europe.countries.filter(c => c.cntry !== "UA");
+  const closest = eu.reduce((a,b) => a.D_egp7 < b.D_egp7 ? a : b);
+  const tiles = [
+    {v: D.meta.n_classified.toLocaleString("uk-UA"), l: "класифікованих респондентів (із " + D.meta.n.toLocaleString("uk-UA") + ")"},
+    {v: fmt1(pct(0)) + "%", l: "сервісний клас (I+II)", chip: SLOTS[0]},
+    {v: fmt1(pct(3) + pct(4)) + "%", l: "фізична праця (V+VI та VII)", chip: SLOTS[4]},
+    {v: fmt1(pct(2)) + "%", l: "дрібна буржуазія (IV)", chip: SLOTS[2]},
+    {v: closest.name, l: "найближча структура (D = " + closest.D_egp7.toLocaleString("uk-UA") + ")"}
+  ];
+  document.getElementById("kpis").innerHTML = tiles.map(t =>
+    `<div class="tile"><div class="v">${t.chip ? `<span class="chip" style="background:${t.chip}"></span>` : ""}${t.v}</div><div class="l">${t.l}</div></div>`).join("");
+}
+
+/* ---- Europe pyramid ---- */
+function renderEurope() {
+  const sel = document.getElementById("cSel");
+  const eu = D.europe.countries, ua = eu.find(c => c.cntry === "UA");
+  const other = eu.find(c => c.cntry === sel.value) || eu.find(c => c.cntry === "LV");
+  const el = document.getElementById("europe");
+  const cats = CLS.cl5.cats, med = D.europe.median;
+  const width = Math.min(el.clientWidth || 1040, 1040);
+  const mid = width / 2, half = width / 2 - 150, barH = 26, gap = 14, top = 26;
+  const H = top + cats.length * (barH + gap);
+  const maxv = 62;
+  let s = `<svg viewBox="0 0 ${width} ${H}" width="100%" role="img">`;
+  s += `<text class="rowsub" x="${mid - half/2}" y="14" text-anchor="middle">Україна</text>`;
+  s += `<text class="rowsub" x="${mid + half/2}" y="14" text-anchor="middle">${other.name}</text>`;
+  cats.forEach((cn, k) => {
+    const y = top + k * (barH + gap);
+    const su = ua["s"+(k+1)], so = other["s"+(k+1)], sm = med[k];
+    const wu = su / maxv * half, wo = so / maxv * half, wm = sm / maxv * half;
+    s += `<text class="rowlab" x="${mid}" y="${y-3}" text-anchor="middle">${cn}</text>`;
+    s += `<rect x="${mid - 4 - wu}" y="${y}" width="${wu}" height="${barH}" rx="3" fill="var(--accent-ua)"
+           data-tip="&lt;div class='t1'&gt;Україна — ${cn}&lt;/div&gt;&lt;b&gt;${fmt1(su)}%&lt;/b&gt;"></rect>`;
+    s += `<text class="vallab" x="${mid - 8 - wu}" y="${y + barH/2 + 4}" text-anchor="end">${fmt1(su)}</text>`;
+    s += `<rect x="${mid + 4}" y="${y}" width="${wo}" height="${barH}" rx="3" fill="var(--accent-cmp)"
+           data-tip="&lt;div class='t1'&gt;${other.name} — ${cn}&lt;/div&gt;&lt;b&gt;${fmt1(so)}%&lt;/b&gt;"></rect>`;
+    s += `<text class="vallab" x="${mid + 12 + wo}" y="${y + barH/2 + 4}">${fmt1(so)}</text>`;
+    s += `<line x1="${mid - 4 - wm}" y1="${y-2}" x2="${mid - 4 - wm}" y2="${y+barH+2}" stroke="var(--ink)" stroke-width="1.5" opacity="0.55"/>`;
+    s += `<line x1="${mid + 4 + wm}" y1="${y-2}" x2="${mid + 4 + wm}" y2="${y+barH+2}" stroke="var(--ink)" stroke-width="1.5" opacity="0.55"/>`;
+  });
+  s += `<line class="axis-line" x1="${mid}" y1="${top-6}" x2="${mid}" y2="${H-8}"/></svg>`;
+  el.innerHTML = s;
+  el.querySelectorAll("rect[data-tip]").forEach(rc => {
+    rc.addEventListener("mousemove", ev => showTip(ev, rc.dataset.tip
+      .replaceAll("&lt;","<").replaceAll("&gt;",">")));
+    rc.addEventListener("mouseleave", hideTip);
+  });
+  document.getElementById("dReadout").innerHTML =
+    `Несхожість з Україною: <b>D = ${other.D_egp5.toLocaleString("uk-UA")}</b> (EGP-5) · n(${other.name}) = ${other.n.toLocaleString("uk-UA")}`;
+  document.getElementById("euLegend").innerHTML =
+    `<span><span class="chip" style="background:var(--accent-ua)"></span>Україна</span>` +
+    `<span><span class="chip" style="background:var(--accent-cmp)"></span>${other.name}</span>` +
+    `<span><span class="chip" style="background:var(--ink);height:3px;width:14px"></span>медіана 29 країн</span>`;
+}
+
+/* ---- init ---- */
+(function init() {
+  document.getElementById("subtitle").textContent =
+    `ESS Раунд 11, Україна (${D.meta.fieldwork}). Кожен графік рахується у вашому браузері з ` +
+    `мікроданих (${D.meta.n.toLocaleString("uk-UA")} респондентів). Оновлено ${D.meta.built}.`;
+  // variable picker (grouped)
+  const sel = document.getElementById("varSel");
+  const groups = [...new Set(VARS.map(v => v.group))];
+  sel.innerHTML = groups.map(g =>
+    `<optgroup label="${g}">` + VARS.filter(v => v.group === g).map(v =>
+      `<option value="${v.key}">${v.label}</option>`).join("") + `</optgroup>`).join("");
+  sel.value = state.v;
+  sel.addEventListener("change", () => { state.v = sel.value;
+    if (VMAP[state.v].type === "num") state.dir = "within";
+    pushState(); renderExplorer(); });
+  document.getElementById("schemeSeg").addEventListener("click", e => {
+    if (!e.target.dataset.v) return;
+    state.scheme = e.target.dataset.v; pushState(); renderExplorer();
+  });
+  document.getElementById("dirSeg").addEventListener("click", e => {
+    if (!e.target.dataset.v || e.target.disabled) return;
+    state.dir = e.target.dataset.v; pushState(); renderExplorer();
+  });
+  document.getElementById("naSeg").addEventListener("click", e => {
+    if (!e.target.dataset.v || e.target.disabled) return;
+    state.na = e.target.dataset.v; pushState(); renderExplorer();
+  });
+  // Europe picker
+  const cSel = document.getElementById("cSel");
+  const opts = D.europe.countries.filter(c => c.cntry !== "UA")
+    .sort((a,b) => a.D_egp7 - b.D_egp7);
+  cSel.innerHTML = opts.map(c =>
+    `<option value="${c.cntry}">${c.name} (D=${c.D_egp7})</option>`).join("");
+  cSel.value = "LV";
+  cSel.addEventListener("change", renderEurope);
+  // footer
+  document.getElementById("footer").innerHTML =
+    D.meta.notes.map(n => "· " + n).join("<br>") +
+    `<br>Джерело: ${D.meta.source}<br>` +
+    `Прототип; аналіз: KSE Sociological Center. Дані оброблено конвеєром ` +
+    `<i>papers/ess/social-classes-ukraine</i> (крок 17).`;
+  pushState(); renderKPIs(); renderExplorer(); renderEurope();
+})();
+</script>
+</body>
+</html>
