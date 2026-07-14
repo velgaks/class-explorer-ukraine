@@ -30,6 +30,8 @@
            border-radius: 10px; padding: 18px 20px; margin-top: 22px; }
   .panel h2 { font-size: 18px; margin-bottom: 4px; }
   .panel .note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+  .statline { color: var(--ink2); font-size: 13px; margin: 6px 0 2px; }
+  .statline b { color: var(--ink); }
   /* KPI tiles */
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
           gap: 12px; margin-top: 20px; }
@@ -108,6 +110,7 @@
           <button data-v="show">як категорія</button>
         </span></div>
     </div>
+    <div class="statline" id="statline"></div>
     <div class="chart" id="explorer"></div>
     <div class="legend" id="legend"></div>
     <div class="note" id="varnote"></div>
@@ -190,6 +193,49 @@ function wmeanByClass(varKey, clsKey) {
   return CLS[clsKey].cats.map((_, k) => ({mean: sw[k] ? sx[k]/sw[k] : null, n: n[k]}));
 }
 const fmt1 = x => (Math.round(x*10)/10).toLocaleString("uk-UA", {minimumFractionDigits:1, maximumFractionDigits:1});
+const fmt2 = x => x.toLocaleString("uk-UA", {minimumFractionDigits:2, maximumFractionDigits:2});
+
+/* ---- association strength (the stat line under the controls) ---- */
+function cramersV(varKey, clsKey) {
+  // weighted chi-square over the valid-answers crosstab; N = sum of weights
+  const {W, C} = cross(varKey, clsKey, false);
+  const nr = W.length, nc = W[0].length;
+  const rs = W.map(r => r.reduce((a,b)=>a+b,0));
+  const cs = Array.from({length: nc}, (_, j) => W.reduce((a,r)=>a+r[j],0));
+  const Nw = rs.reduce((a,b)=>a+b,0);
+  const k  = Math.min(nr, nc) - 1;
+  if (!Nw || k <= 0) return null;
+  let chi2 = 0;
+  for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
+    const E = rs[i]*cs[j]/Nw;
+    if (E > 0) { const d = W[i][j]-E; chi2 += d*d/E; }
+  }
+  return Math.sqrt(chi2/(Nw*k));
+}
+function eta2(varKey, clsKey) {
+  const v = R[varKey], c = R[clsKey], w = R.w;
+  const nc = CLS[clsKey].cats.length;
+  const sw = new Array(nc).fill(0), sx = new Array(nc).fill(0);
+  let SW = 0, SX = 0;
+  for (let i = 0; i < N; i++) {
+    if (c[i] == null || v[i] == null) continue;
+    sw[c[i]-1] += w[i]; sx[c[i]-1] += w[i]*v[i];
+    SW += w[i]; SX += w[i]*v[i];
+  }
+  if (!SW) return null;
+  const m = SX/SW;
+  let ssb = 0;
+  for (let g = 0; g < nc; g++)
+    if (sw[g] > 0) { const mg = sx[g]/sw[g]; ssb += sw[g]*(mg-m)*(mg-m); }
+  let sst = 0;
+  for (let i = 0; i < N; i++) {
+    if (c[i] == null || v[i] == null) continue;
+    sst += w[i]*(v[i]-m)*(v[i]-m);
+  }
+  return sst > 0 ? ssb/sst : null;
+}
+const bandV  = v => v < 0.10 ? "слабкий" : v < 0.30 ? "помірний" : "сильний";
+const bandE2 = e => e < 0.01 ? "мізерний" : e < 0.06 ? "слабкий" : e < 0.14 ? "помірний" : "сильний";
 
 /* ---- generic stacked-bar renderer ---- */
 const tip = document.getElementById("tip");
@@ -300,6 +346,18 @@ function renderExplorer() {
   const el = document.getElementById("explorer");
   const leg = document.getElementById("legend");
   const noteEl = document.getElementById("varnote");
+  const statEl = document.getElementById("statline");
+  if (v.type === "num") {
+    const e2 = eta2(v.key, clsKey);
+    statEl.innerHTML = e2 == null ? "" :
+      `Звʼязок із класами: <b>η² = ${fmt2(e2)}</b> — клас пояснює ${Math.round(100*e2)}% ` +
+      `розбіжностей у показнику (<b>${bandE2(e2)}</b> звʼязок)`;
+  } else {
+    const cv = cramersV(v.key, clsKey);
+    statEl.innerHTML = cv == null ? "" :
+      `Звʼязок із класами: <b>V Крамера = ${fmt2(cv)}</b> (<b>${bandV(cv)}</b> звʼязок; ` +
+      `однаковий для обох напрямів, за відповідями без пропущених)`;
+  }
   const dirSeg = document.getElementById("dirSeg");
   dirSeg.querySelectorAll("button").forEach(b => {
     b.classList.toggle("on", b.dataset.v === state.dir);
